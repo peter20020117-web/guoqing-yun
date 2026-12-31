@@ -15,7 +15,7 @@
 .arena:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#fff9 1px,transparent 1px),radial-gradient(#9edbff88 1px,transparent 1px);background-size:47px 47px,83px 83px;background-position:0 0,20px 24px;opacity:.35;pointer-events:none}
 .star{position:absolute;border:0;background:transparent;color:var(--gold);font-size:clamp(30px,6vw,48px);line-height:1;padding:4px;cursor:pointer;filter:drop-shadow(0 0 12px #ffdf78aa);animation:pop .18s ease-out;user-select:none;-webkit-tap-highlight-color:transparent}.star:active{transform:scale(.75)}@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
 .message{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);pointer-events:none}.message b{display:block;color:var(--ink);font-size:1.35rem;margin-bottom:8px}
-.controls{display:flex;justify-content:center;gap:12px;margin-top:17px;flex-wrap:wrap}button.action{border:0;border-radius:999px;padding:13px 25px;background:linear-gradient(135deg,#ffe18a,#ffbd52);color:#29213a;font-weight:800;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px #ffcb6040}button.action:disabled{opacity:.5;cursor:not-allowed}.hint{text-align:center;color:var(--muted);font-size:.88rem;margin:14px 0 0}
+.controls{display:flex;justify-content:center;gap:12px;margin-top:17px;flex-wrap:wrap}button.action{border:0;border-radius:999px;padding:13px 25px;background:linear-gradient(135deg,#ffe18a,#ffbd52);color:#29213a;font-weight:800;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px #ffcb6040}button.action:disabled{opacity:.5;cursor:not-allowed}.hint{text-align:center;color:var(--muted);font-size:.88rem;margin:14px 0 0}button.sound{border:1px solid #7180aa88;border-radius:999px;padding:12px 18px;background:#ffffff10;color:var(--ink);font-weight:700;font-size:.95rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -24,18 +24,26 @@
 <section class="panel">
 <div class="stats"><div class="stat"><span>得分</span><strong id="score">0</strong></div><div class="stat"><span>剩余时间</span><strong id="time">30</strong></div><div class="stat"><span>最高纪录</span><strong id="best">0</strong></div></div>
 <div class="arena" id="arena"><div class="message" id="message"><div><b>准备好了吗？</b>30 秒内尽可能多地点击星星</div></div></div>
-<div class="controls"><button class="action" id="start">开始游戏</button></div>
+<div class="controls"><button class="action" id="start">开始游戏</button><button class="sound" id="soundToggle" type="button" aria-pressed="false">♫ 声音：开启</button></div>
 <p class="hint">点击星星得 1 分 · 星星会不断变换位置 · 试试刷新你的最高纪录！</p>
 </section>
 </main>
 <script>
-const arena=document.getElementById('arena'),scoreEl=document.getElementById('score'),timeEl=document.getElementById('time'),bestEl=document.getElementById('best'),message=document.getElementById('message'),startBtn=document.getElementById('start');
+const arena=document.getElementById('arena'),scoreEl=document.getElementById('score'),timeEl=document.getElementById('time'),bestEl=document.getElementById('best'),message=document.getElementById('message'),startBtn=document.getElementById('start'),soundToggle=document.getElementById('soundToggle');
+let audioCtx=null,musicTimer=null,soundOn=true,musicStep=0;
+function audioReady(){if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=new AC()}if(audioCtx.state==='suspended')audioCtx.resume()}
+function tone(freq,duration=0.22,type='sine',volume=0.035,when=0){if(!audioCtx||!soundOn)return;const t=audioCtx.currentTime+when,o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+0.025);g.gain.exponentialRampToValueAtTime(0.0001,t+duration);o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+duration+0.03)}
+function clickSound(){audioReady();tone(880,0.11,'sine',0.07);tone(1320,0.16,'triangle',0.035,0.045)}
+const melody=[523.25,659.25,783.99,659.25,587.33,698.46,880,698.46,523.25,659.25,783.99,1046.5,880,783.99,659.25,587.33];
+function startMusic(){audioReady();if(!audioCtx||musicTimer)return;musicStep=0;const playNote=()=>{if(!playing||!soundOn)return;const n=melody[musicStep%melody.length];tone(n,0.32,'sine',0.018);if(musicStep%4===0)tone(n/2,0.48,'triangle',0.012);musicStep++};playNote();musicTimer=setInterval(playNote,390)}
+function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null}}
+soundToggle.addEventListener('click',()=>{soundOn=!soundOn;soundToggle.textContent=soundOn?'♫ 声音：开启':'♫ 声音：关闭';soundToggle.setAttribute('aria-pressed',String(!soundOn));if(soundOn&&playing)startMusic();else stopMusic()});
 let score=0,time=30,playing=false,timer=null,spawn=null;
 let best=Number(localStorage.getItem('star-catcher-best')||0);bestEl.textContent=best;
 function clearStars(){arena.querySelectorAll('.star').forEach(s=>s.remove())}
-function makeStar(){if(!playing)return;const s=document.createElement('button');s.className='star';s.type='button';s.textContent=['✦','★','✧','✷'][Math.floor(Math.random()*4)];s.setAttribute('aria-label','收集星星');const size=54;const x=Math.random()*Math.max(1,arena.clientWidth-size),y=Math.random()*Math.max(1,arena.clientHeight-size);s.style.left=x+'px';s.style.top=y+'px';s.addEventListener('click',()=>{if(!playing)return;score++;scoreEl.textContent=score;s.remove();if(score>best){best=score;bestEl.textContent=best;localStorage.setItem('star-catcher-best',best)}});arena.appendChild(s);setTimeout(()=>s.remove(),1250)}
-function endGame(){playing=false;clearInterval(timer);clearInterval(spawn);clearStars();message.style.display='grid';message.innerHTML='<div><b>时间到！你收集了 '+score+' 颗星星 ✨</b>'+(score>=best?'继续挑战，刷新纪录！':'再来一局，看看能不能更高分！')+'</div>';startBtn.disabled=false;startBtn.textContent='再玩一次'}
-function startGame(){clearInterval(timer);clearInterval(spawn);clearStars();score=0;time=30;playing=true;scoreEl.textContent=score;timeEl.textContent=time;message.style.display='none';startBtn.disabled=true;startBtn.textContent='游戏进行中…';makeStar();spawn=setInterval(makeStar,520);timer=setInterval(()=>{time--;timeEl.textContent=time;if(time<=0)endGame()},1000)}
+function makeStar(){if(!playing)return;const s=document.createElement('button');s.className='star';s.type='button';s.textContent=['✦','★','✧','✷'][Math.floor(Math.random()*4)];s.setAttribute('aria-label','收集星星');const size=54;const x=Math.random()*Math.max(1,arena.clientWidth-size),y=Math.random()*Math.max(1,arena.clientHeight-size);s.style.left=x+'px';s.style.top=y+'px';s.addEventListener('click',()=>{if(!playing)return;clickSound();score++;scoreEl.textContent=score;s.remove();if(score>best){best=score;bestEl.textContent=best;localStorage.setItem('star-catcher-best',best)}});arena.appendChild(s);setTimeout(()=>s.remove(),1250)}
+function endGame(){playing=false;stopMusic();clearInterval(timer);clearInterval(spawn);clearStars();message.style.display='grid';message.innerHTML='<div><b>时间到！你收集了 '+score+' 颗星星 ✨</b>'+(score>=best?'继续挑战，刷新纪录！':'再来一局，看看能不能更高分！')+'</div>';startBtn.disabled=false;startBtn.textContent='再玩一次'}
+function startGame(){audioReady();clearInterval(timer);clearInterval(spawn);clearStars();score=0;time=30;playing=true;scoreEl.textContent=score;timeEl.textContent=time;message.style.display='none';startBtn.disabled=true;startBtn.textContent='游戏进行中…';startMusic();makeStar();spawn=setInterval(makeStar,520);timer=setInterval(()=>{time--;timeEl.textContent=time;if(time<=0)endGame()},1000)}
 startBtn.addEventListener('click',startGame);
 </script>
 </body>
